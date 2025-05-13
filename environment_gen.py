@@ -29,7 +29,7 @@ def run_command(command, error_message):
 
 def main():
     # Determine the virtual environment directory and activation script based on OS
-    venv_dir = "scto-venv"
+    venv_dir = "venv-scto-usage-reports"
     is_windows = platform.system() == "Windows"
     activate_script = os.path.join(venv_dir, "Scripts", "activate") if is_windows else os.path.join(venv_dir, "bin", "activate")
     python_executable = os.path.join(venv_dir, "Scripts", "python") if is_windows else os.path.join(venv_dir, "bin", "python")
