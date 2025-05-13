@@ -367,4 +367,88 @@ def export_to_xlsx(reports, directory):
     with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
         # Export aggregated summary
         if reports['aggregated_summary']:
-            #
+            # First write metadata
+            reports['aggregated_summary']['metadata'].to_excel(
+                writer, sheet_name='aggregated_report_summary', 
+                index=False, header=False
+            )
+            
+            # Then write data below it
+            reports['aggregated_summary']['data'].to_excel(
+                writer, sheet_name='aggregated_report_summary', 
+                startrow=len(reports['aggregated_summary']['metadata']) + 1,
+                index=False
+            )
+        
+        # Export detailed summary
+        if reports['detailed_summary']:
+            # First write metadata
+            reports['detailed_summary']['metadata'].to_excel(
+                writer, sheet_name='detailed_report_summary', 
+                index=False, header=False
+            )
+            
+            # Then write data below it
+            reports['detailed_summary']['data'].to_excel(
+                writer, sheet_name='detailed_report_summary', 
+                startrow=len(reports['detailed_summary']['metadata']) + 1,
+                index=False
+            )
+        
+        # Export aggregated by period
+        if reports['aggregated_by_period'] is not None:
+            reports['aggregated_by_period'].to_excel(
+                writer, sheet_name='aggregated_report_by_period', 
+                index=False
+            )
+        
+        # Export team reports
+        if reports['team_reports']:
+            for team, report in reports['team_reports'].items():
+                # Excel sheet names have a 31 character limit
+                safe_team_name = str(team)[:31]
+                report.to_excel(
+                    writer, sheet_name=safe_team_name, 
+                    index=False
+                )
+
+def main():
+    """Main function to run the script."""
+    args = parse_arguments()
+    
+    # Extract any zip files with usage reports
+    extract_report_archives(args.directory)
+    
+    # Find and categorize report files
+    aggregated_reports, detailed_reports, skipped_files = find_report_files(args.directory)
+    
+    # Print skipped files and reasons
+    if skipped_files:
+        print("\nSkipped files:")
+        for file, reason in skipped_files:
+            print(f"  {file}: {reason}")
+    
+    # Check if any valid reports were found
+    if not aggregated_reports and not detailed_reports:
+        print("\nNo valid report files found. Exiting.")
+        sys.exit(1)
+    
+    # Generate reports
+    reports = {
+        'aggregated_summary': create_aggregated_summary(aggregated_reports),
+        'detailed_summary': create_detailed_summary(detailed_reports),
+        'aggregated_by_period': create_aggregated_by_period(aggregated_reports),
+        'team_reports': create_team_reports(aggregated_reports)
+    }
+    
+    # Export reports in the specified format
+    if args.exportformat == 'csv':
+        export_to_csv(reports, args.directory)
+        print(f"\nExported CSV files to {args.directory}")
+    else:
+        export_to_xlsx(reports, args.directory)
+        print(f"\nExported Excel file to {args.directory}/scto_usage_reports.xlsx")
+
+if __name__ == "__main__":
+    main()
+    
