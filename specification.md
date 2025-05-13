@@ -1,3 +1,11 @@
+# Python Script to aggregate usage reports
+
+# Goal
+
+Merge and aggregate server usage reports across multiple usage periods to assess an account's need for recurring submissions. The aggregation can also reveal seasonality in the distribution of data.
+
+# Prompt
+
 I would like you to generate a Python script for me that merges SurveyCTO server usage reports and generates certain statistics based on that data. First, please assess my instructions and provide me with feedback on making them more clear.
 
 ## Background
@@ -67,33 +75,46 @@ The script should overwrite both CSV and XLSX files if one exists of the same na
 
 ### Output 1: Aggregated Summary (sheet 1\)
 
-Print the start date and end date for all periods close to the top of the sheet for the aggregated reports.
+In A1, print "Aggregated Report Summary" in bold. 
 
-Include total for these columns:
+In A2, print "Date range:". In B2, print MM/DD/YYYY \- MM/DD/YYYY, where the first date is the date of the first report that's imported and the second date is the date of the last report. For example, "Date range: 01/12/2024 \- 04/30/2025".
 
-* Mobile submissions  
-* Web submissions
+In Cell A4, print "Mobile Submissions". In B4, add the sum of all Mobile submissions across all reports.
 
-Add another calculated value, "All submissions" which is the sum of mobile and web submissions.
+In Cell A5, print "Web Submissions". In B5, add the sum of all Web submissions across all reports.
+
+In Cell A6, print "All Submissions". In B6, add the sum of all Mobile \+ Web submissions across all reports.
 
 This sheet or CSV file is named "aggregated\_report\_summary".
 
-### Output 2: Aggregated Summary (sheet 2\)
+### Output 2: Detailed Summary (sheet 2\)
 
-Print the start date and end date for all periods close to the top of the sheet for the detailed reports.
+In A1, print "Detailed Report Summary" in bold. 
 
-Include total for these columns:
+In A2, print "Date range:". In B2, print MM/DD/YYYY \- MM/DD/YYYY, where the first date is the date of the first report that's imported and the second date is the date of the last report. For example, "Date range: 01/12/2024 \- 04/30/2025".
 
-* Mobile submissions  
-* Web submissions
+From Cell A4 downwards, create a table where the usage figures per team are tallied from across all detailed reports. The table should have these columns:
 
-Add another calculated value, "All submissions" which is the sum of mobile and web submissions (this is an intentional identical requirement to output 1, not an oversight).
+* "Form ID". This should be a sorted, alphabetically ordered list of the values from the "Object ID" column in the source.  
+* "Top-level group". This should be directly copied with the value from the most recent report.  
+* "Team". This should be directly copied with the value from the most recent report.  
+* "Team Reference Code". This should be directly copied with the value from the most recent report.  
+* "Allocated space (MB)". This should be directly copied with the value from the most recent report.  
+* "Mobile submissions". This is the sum of Mobile submission values from across reports with the same Object ID value.  
+* "Web submissions". This is the sum of Web submission values from across reports with the same Object ID value.  
+* "All Submissions". This is the sum of Mobile and Web submissions. You need to calculate and add this.
+
+Note that an Object ID may not appear throughout the reports but include all of them regardless.
 
 This sheet or CSV file is named "detailed\_report\_summary".
 
 ### Output 3: Aggregated report merge and summary (sheet 3\)
 
-I would like all of the aggregated reports merged and summarized across the time periods in the supplied files. It should have these headers:
+In A1, print "Aggregated Report by Period" in bold. 
+
+In A2, print "Date range:". In B2, print MM/DD/YYYY \- MM/DD/YYYY, where the first date is the date of the first report that's imported and the second date is the date of the last report. For example, "Date range: 01/12/2024 \- 04/30/2025".
+
+From B4 downwards, I would like all of the aggregated reports merged and summarized across the time periods in the supplied files and presented in a table. It should have these headers:
 
 * Period Start Date: The first date in the CSV file name. Store these values in MM/DD/YYYY format.  
 * Period End Date: The second date in the CSV file name. Store these values in MM/DD/YYYY format.  
@@ -113,7 +134,15 @@ If a team does not appear throughout, include it regardless and just report 0 in
 
 Skip this step if there is only one team.
 
-The sheet names here should be the names of the teams as per the reports.
+The sheet names here should be named in this format:
+
+"Team\_" \+ \[lowercase team names with spaces swapped out for underscores\]
+
+Here's an example of team-specific output type 4:
+
+team\_south\_africa
+
+Team reports in this series should be added to the XLSX output in alphabetical order.
 
 ## Running the script
 
@@ -130,3 +159,13 @@ Add error messaging for CSV file content that's not expected. The script should 
 ## Deal with zip files
 
 Usage reports are distributed in zip files. As a convenience, before the rest of the script runs, if any zip files which are less 50kb in size and include "\_usage\_reports\_" in the file name, unzip them all and then continue with the process of identifying, validating, and important CSV files as per the remainder of the specification.
+
+## General guidelines for Excel formatting
+
+When generating the Excel workbook:
+
+* Use bold formatting for report titles and section headers  
+* Auto-adjust column widths to fit content   
+* Freeze the header row in each sheet for easier scrolling  
+* Apply a light header background color (e.g., light gray) to distinguish headers  
+* Right-align numeric columns and center column headers
