@@ -36,9 +36,6 @@ def parse_arguments():
 
 def extract_report_archives(directory):
     """Extract zip files containing usage reports."""
-    # Pattern for zip files: servername_usage_reports_Date1_to_Date2.zip
-    zip_pattern = re.compile(r'.*_usage_reports_.*_to_.*\.zip$')
-    
     for file in os.listdir(directory):
         filepath = os.path.join(directory, file)
         
@@ -150,57 +147,36 @@ def find_report_files(directory):
             skipped_files.append((file, "Does not match expected naming convention"))
     
     return aggregated_reports, detailed_reports, skipped_files
-
 def create_aggregated_summary(aggregated_reports):
     """Create the aggregated summary report (Output 1)."""
     if not aggregated_reports:
         return None
     
-    # Create a DataFrame to store the summary data
-    summary_data = {
-        'Period': [],
-        'Mobile submissions': [],
-        'Web submissions': [],
-        'All submissions': []
-    }
+    # Calculate total submissions across all reports
+    total_mobile = sum(report['data']['Mobile submissions'].sum() for report in aggregated_reports)
+    total_web = sum(report['data']['Web submissions'].sum() for report in aggregated_reports)
+    total_all = total_mobile + total_web
     
-    total_mobile = 0
-    total_web = 0
-    
-    # Add periods list at the top
-    periods = []
-    for report in aggregated_reports:
-        period = f"{report['start_date'].strftime('%m/%d/%Y')} - {report['end_date'].strftime('%m/%d/%Y')}"
-        periods.append(period)
-        
-        # Sum up submissions for this report
-        mobile_sum = report['data']['Mobile submissions'].sum()
-        web_sum = report['data']['Web submissions'].sum()
-        all_sum = mobile_sum + web_sum
-        
-        summary_data['Period'].append(period)
-        summary_data['Mobile submissions'].append(mobile_sum)
-        summary_data['Web submissions'].append(web_sum)
-        summary_data['All submissions'].append(all_sum)
-        
-        total_mobile += mobile_sum
-        total_web += web_sum
-    
-    # Add total row
-    summary_data['Period'].append('Total')
-    summary_data['Mobile submissions'].append(total_mobile)
-    summary_data['Web submissions'].append(total_web)
-    summary_data['All submissions'].append(total_mobile + total_web)
-    
-    df = pd.DataFrame(summary_data)
+    # Create a simple dataframe with the required format
+    data = [
+        ["Mobile Submissions", total_mobile],
+        ["Web Submissions", total_web],
+        ["All Submissions", total_all]
+    ]
+    df = pd.DataFrame(data, columns=["Metric", "Value"])
     
     # Add metadata at the top
-    date_ranges = f"Date Ranges: {', '.join(periods)}"
-    metadata_df = pd.DataFrame({
-        'Metadata': [date_ranges, '']
-    })
+    first_date = min(report['start_date'] for report in aggregated_reports)
+    last_date = max(report['end_date'] for report in aggregated_reports)
+    date_range = f"{first_date.strftime('%m/%d/%Y')} - {last_date.strftime('%m/%d/%Y')}"
     
-    # We'll return both dataframes and combine them during export
+    metadata = [
+        ["Aggregated Report Summary", ""],
+        ["Date range:", date_range],
+        ["", ""]
+    ]
+    metadata_df = pd.DataFrame(metadata)
+    
     return {'metadata': metadata_df, 'data': df}
 
 def create_detailed_summary(detailed_reports):
@@ -208,52 +184,69 @@ def create_detailed_summary(detailed_reports):
     if not detailed_reports:
         return None
     
-    # Create a DataFrame to store the summary data
-    summary_data = {
-        'Period': [],
-        'Mobile submissions': [],
-        'Web submissions': [],
-        'All submissions': []
-    }
+    # Get overall date range
+    first_date = min(report['start_date'] for report in detailed_reports)
+    last_date = max(report['end_date'] for report in detailed_reports)
+    date_range = f"{first_date.strftime('%m/%d/%Y')} - {last_date.strftime('%m/%d/%Y')}"
     
-    total_mobile = 0
-    total_web = 0
+    # Use the most recent report for reference data
+    latest_report = max(detailed_reports, key=lambda x: x['end_date'])
     
-    # Add periods list at the top
-    periods = []
+    # Get all unique form IDs across all reports
+    all_forms = set()
     for report in detailed_reports:
-        period = f"{report['start_date'].strftime('%m/%d/%Y')} - {report['end_date'].strftime('%m/%d/%Y')}"
-        periods.append(period)
+        all_forms.update(report['data']['Object ID'].unique())
+    
+    # Create rows for each form
+    rows = []
+    for form_id in sorted(all_forms):
+        # Get data from the most recent report
+        latest_form_data = latest_report['data'][latest_report['data']['Object ID'] == form_id]
         
-        # Sum up submissions for this report
-        mobile_sum = report['data']['Mobile submissions'].sum()
-        web_sum = report['data']['Web submissions'].sum()
-        all_sum = mobile_sum + web_sum
+        if not latest_form_data.empty:
+            # Form exists in the latest report
+            row = {
+                'Form ID': form_id,
+                'Top-level group': latest_form_data['Top-level group'].iloc[0],
+                'Team': latest_form_data['Team'].iloc[0],
+                'Team Reference Code': latest_form_data['Team Reference Code'].iloc[0],
+                'Allocated space (MB)': latest_form_data['Allocated space (MB)'].iloc[0],
+                'Mobile submissions': 0,
+                'Web submissions': 0
+            }
+        else:
+            # Form doesn't exist in the latest report, use placeholder data
+            row = {
+                'Form ID': form_id,
+                'Top-level group': 'N/A',
+                'Team': 'N/A',
+                'Team Reference Code': '',
+                'Allocated space (MB)': 0,
+                'Mobile submissions': 0,
+                'Web submissions': 0
+            }
         
-        summary_data['Period'].append(period)
-        summary_data['Mobile submissions'].append(mobile_sum)
-        summary_data['Web submissions'].append(web_sum)
-        summary_data['All submissions'].append(all_sum)
+        # Sum submissions across all reports
+        for report in detailed_reports:
+            form_data = report['data'][report['data']['Object ID'] == form_id]
+            if not form_data.empty:
+                row['Mobile submissions'] += form_data['Mobile submissions'].iloc[0]
+                row['Web submissions'] += form_data['Web submissions'].iloc[0]
         
-        total_mobile += mobile_sum
-        total_web += web_sum
+        # Calculate total submissions
+        row['All Submissions'] = row['Mobile submissions'] + row['Web submissions']
+        rows.append(row)
     
-    # Add total row
-    summary_data['Period'].append('Total')
-    summary_data['Mobile submissions'].append(total_mobile)
-    summary_data['Web submissions'].append(total_web)
-    summary_data['All submissions'].append(total_mobile + total_web)
+    # Create metadata
+    metadata = [
+        ["Detailed Report Summary", ""],
+        ["Date range:", date_range],
+        ["", ""]
+    ]
+    metadata_df = pd.DataFrame(metadata)
     
-    df = pd.DataFrame(summary_data)
-    
-    # Add metadata at the top
-    date_ranges = f"Date Ranges: {', '.join(periods)}"
-    metadata_df = pd.DataFrame({
-        'Metadata': [date_ranges, '']
-    })
-    
-    # We'll return both dataframes and combine them during export
-    return {'metadata': metadata_df, 'data': df}
+    return {'metadata': metadata_df, 'data': pd.DataFrame(rows)}
+
 
 def create_aggregated_by_period(aggregated_reports):
     """Create the aggregated report by period (Output 3)."""
@@ -274,10 +267,19 @@ def create_aggregated_by_period(aggregated_reports):
             'Period End Date': report['end_date'].strftime('%m/%d/%Y'),
             'Allocated space (MB)': allocated_space,
             'Mobile submissions': mobile_submissions,
-            'Web submissions': web_submissions
+            'Web submissions': web_submissions,
+            'All submissions': mobile_submissions + web_submissions  # Added All submissions
         })
     
-    return pd.DataFrame(period_data)
+    df = pd.DataFrame(period_data)
+    
+    # Add metadata at the top
+    date_ranges = f"Date range: {aggregated_reports[0]['start_date'].strftime('%m/%d/%Y')} - {aggregated_reports[-1]['end_date'].strftime('%m/%d/%Y')}"
+    metadata_df = pd.DataFrame({
+        'Metadata': ["Aggregated Report by Period", date_ranges, ""]
+    })
+    
+    return {'metadata': metadata_df, 'data': df}
 
 def create_team_reports(aggregated_reports):
     """Create team-specific reports (Output 4)."""
@@ -287,7 +289,8 @@ def create_team_reports(aggregated_reports):
     # Extract all unique teams across all reports
     all_teams = set()
     for report in aggregated_reports:
-        teams = report['data']['Team'].unique()
+        # Convert team values to strings to avoid type issues
+        teams = [str(team) for team in report['data']['Team'].unique() if not pd.isna(team)]
         all_teams.update(teams)
     
     # Skip if there's only one team
@@ -297,12 +300,15 @@ def create_team_reports(aggregated_reports):
     # Create a report for each team
     team_reports = {}
     
-    for team in all_teams:
+    for team in sorted(all_teams):  # Sort teams alphabetically
         team_data = []
         
         for report in aggregated_reports:
+            # Convert team column to string for comparison
+            report['data']['Team_str'] = report['data']['Team'].astype(str)
+            
             # Find rows for this team
-            team_rows = report['data'][report['data']['Team'] == team]
+            team_rows = report['data'][report['data']['Team_str'] == team]
             
             # If team exists in this report, sum its values
             if not team_rows.empty:
@@ -320,12 +326,25 @@ def create_team_reports(aggregated_reports):
                 'Period End Date': report['end_date'].strftime('%m/%d/%Y'),
                 'Allocated space (MB)': allocated_space,
                 'Mobile submissions': mobile_submissions,
-                'Web submissions': web_submissions
+                'Web submissions': web_submissions,
+                'All submissions': mobile_submissions + web_submissions  # Added All submissions
             })
         
-        team_reports[team] = pd.DataFrame(team_data)
+        # Format the team name correctly: "team_" + lowercase with spaces as underscores
+        safe_team_name = f"team_{team.lower().replace(' ', '_')}"
+        
+        date_ranges = f"Date range: {aggregated_reports[0]['start_date'].strftime('%m/%d/%Y')} - {aggregated_reports[-1]['end_date'].strftime('%m/%d/%Y')}"
+        metadata_df = pd.DataFrame({
+            'Metadata': [f"Team Report: {team}", date_ranges, ""]
+        })
+        
+        team_reports[safe_team_name] = {
+            'metadata': metadata_df,
+            'data': pd.DataFrame(team_data)
+        }
     
     return team_reports
+
 
 def export_to_csv(reports, directory):
     """Export all reports to CSV files."""
@@ -345,72 +364,140 @@ def export_to_csv(reports, directory):
     
     # Export aggregated by period
     if reports['aggregated_by_period'] is not None:
-        reports['aggregated_by_period'].to_csv(
-            os.path.join(directory, 'aggregated_report_by_period.csv'), 
-            index=False
-        )
+        with open(os.path.join(directory, 'aggregated_report_by_period.csv'), 'w', newline='') as f:
+            reports['aggregated_by_period']['metadata'].to_csv(f, index=False, header=False)
+            reports['aggregated_by_period']['data'].to_csv(f, index=False, mode='a')
     
     # Export team reports
     if reports['team_reports']:
-        for team, report in reports['team_reports'].items():
+        for team_name, report in reports['team_reports'].items():
             # Replace any characters that would be invalid in filenames
-            safe_team_name = re.sub(r'[^\w\-_]', '_', team)
-            report.to_csv(
-                os.path.join(directory, f"{safe_team_name}.csv"),
-                index=False
-            )
+            safe_team_name = re.sub(r'[^\w\-_]', '_', team_name)
+            with open(os.path.join(directory, f"{safe_team_name}.csv"), 'w', newline='') as f:
+                report['metadata'].to_csv(f, index=False, header=False)
+                report['data'].to_csv(f, index=False, mode='a')
 
 def export_to_xlsx(reports, directory):
     """Export all reports to a single Excel workbook."""
+    from openpyxl.utils import get_column_letter
+    from openpyxl.styles import Font, Alignment, PatternFill
+
     # Create Excel writer
     excel_path = os.path.join(directory, 'scto_usage_reports.xlsx')
+    
     with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
-        # Export aggregated summary
+        # 1. Export aggregated summary
         if reports['aggregated_summary']:
-            # First write metadata
-            reports['aggregated_summary']['metadata'].to_excel(
+            # Create sheet
+            pd.DataFrame([["Aggregated Report Summary"]]).to_excel(
                 writer, sheet_name='aggregated_report_summary', 
                 index=False, header=False
             )
-            
-            # Then write data below it
+            # Add date range
+            pd.DataFrame([["Date range:", reports['aggregated_summary']['metadata'].iloc[1, 1]]]).to_excel(
+                writer, sheet_name='aggregated_report_summary',
+                startrow=1, index=False, header=False
+            )
+            # Add data
             reports['aggregated_summary']['data'].to_excel(
-                writer, sheet_name='aggregated_report_summary', 
-                startrow=len(reports['aggregated_summary']['metadata']) + 1,
-                index=False
+                writer, sheet_name='aggregated_report_summary',
+                startrow=3, index=False
             )
         
-        # Export detailed summary
+        # 2. Export detailed summary
         if reports['detailed_summary']:
-            # First write metadata
-            reports['detailed_summary']['metadata'].to_excel(
+            # Create sheet
+            pd.DataFrame([["Detailed Report Summary"]]).to_excel(
                 writer, sheet_name='detailed_report_summary', 
                 index=False, header=False
             )
-            
-            # Then write data below it
+            # Add date range
+            pd.DataFrame([["Date range:", reports['detailed_summary']['metadata'].iloc[1, 1]]]).to_excel(
+                writer, sheet_name='detailed_report_summary',
+                startrow=1, index=False, header=False
+            )
+            # Add data
             reports['detailed_summary']['data'].to_excel(
-                writer, sheet_name='detailed_report_summary', 
-                startrow=len(reports['detailed_summary']['metadata']) + 1,
-                index=False
+                writer, sheet_name='detailed_report_summary',
+                startrow=3, index=False
             )
         
-        # Export aggregated by period
+        # 3. Export aggregated by period
         if reports['aggregated_by_period'] is not None:
-            reports['aggregated_by_period'].to_excel(
+            # Create sheet
+            pd.DataFrame([["Aggregated Report by Period"]]).to_excel(
                 writer, sheet_name='aggregated_report_by_period', 
-                index=False
+                index=False, header=False
+            )
+            # Add date range
+            date_text = reports['aggregated_by_period']['metadata'].iloc[1, 0]
+            if "Date range:" in date_text:
+                date_range = date_text.replace("Date range:", "").strip()
+            else:
+                date_range = date_text
+            pd.DataFrame([["Date range:", date_range]]).to_excel(
+                writer, sheet_name='aggregated_report_by_period',
+                startrow=1, index=False, header=False
+            )
+            # Add data
+            reports['aggregated_by_period']['data'].to_excel(
+                writer, sheet_name='aggregated_report_by_period',
+                startrow=3, index=False
             )
         
-        # Export team reports
+        # 4. Export team reports
         if reports['team_reports']:
-            for team, report in reports['team_reports'].items():
-                # Excel sheet names have a 31 character limit
-                safe_team_name = str(team)[:31]
-                report.to_excel(
-                    writer, sheet_name=safe_team_name, 
-                    index=False
+            for team_name, report in reports['team_reports'].items():
+                # Team names need to be valid Excel sheet names
+                safe_sheet_name = str(team_name)[:31]
+                
+                # Format team name for display (remove 'team_' prefix, capitalize)
+                display_name = team_name
+                if team_name.startswith('team_'):
+                    display_name = team_name[5:].replace('_', ' ').title()
+                
+                # Create sheet
+                pd.DataFrame([[f"Team Report: {display_name}"]]).to_excel(
+                    writer, sheet_name=safe_sheet_name, 
+                    index=False, header=False
                 )
+                # Add date range
+                date_text = report['metadata'].iloc[1, 0]
+                if "Date range:" in date_text:
+                    date_range = date_text.replace("Date range:", "").strip()
+                else:
+                    date_range = date_text
+                pd.DataFrame([["Date range:", date_range]]).to_excel(
+                    writer, sheet_name=safe_sheet_name,
+                    startrow=1, index=False, header=False
+                )
+                # Add data
+                report['data'].to_excel(
+                    writer, sheet_name=safe_sheet_name,
+                    startrow=3, index=False
+                )
+        
+        # Apply formatting
+        for sheet_name in writer.sheets:
+            worksheet = writer.sheets[sheet_name]
+            # Bold the title
+            worksheet['A1'].font = Font(bold=True)
+            # Auto-adjust column widths, ignoring row 1
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = get_column_letter(column[0].column)
+                for cell in column:
+                    # Skip cells in row 1
+                    if cell.row == 1:
+                        continue
+                    try:
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except:
+                        pass
+                adjusted_width = (max_length + 2)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+
 
 def main():
     """Main function to run the script."""
@@ -451,4 +538,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    

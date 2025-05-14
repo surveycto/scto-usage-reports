@@ -1,11 +1,3 @@
-# Python Script to aggregate usage reports
-
-# Goal
-
-Merge and aggregate server usage reports across multiple usage periods to assess an account's need for recurring submissions. The aggregation can also reveal seasonality in the distribution of data.
-
-# Prompt
-
 I would like you to generate a Python script for me that merges SurveyCTO server usage reports and generates certain statistics based on that data. First, please assess my instructions and provide me with feedback on making them more clear.
 
 ## Background
@@ -120,7 +112,8 @@ From B4 downwards, I would like all of the aggregated reports merged and summari
 * Period End Date: The second date in the CSV file name. Store these values in MM/DD/YYYY format.  
 * Allocated space (MB): The value per period from each report.  
 * Mobile submissions: The value per period from each report.  
-* Web submissions: The value per period from each report.
+* Web submissions: The value per period from each report.  
+* All submissions. Like with output 2, this is the sum of Mobile and Web submissions. You need to calculate and add this.
 
 In this report, the values across teams should be added up (if multiple teams were present) so that there is one value for Allocated space, Mobile submissions, and Web submissions for a given monthly reporting period. This is redundant if a server has only one team.
 
