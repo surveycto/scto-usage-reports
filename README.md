@@ -1,20 +1,22 @@
 # SurveyCTO Usage Report Generator
 
-A Python utility for processing and analyzing SurveyCTO server usage reports across multiple reporting periods.
+![image](usage_report.png)
+
+A Python utility for processing and analyzing SurveyCTO server [usage reports](https://docs.surveycto.com/04-monitoring-and-management/01-the-basics/02.managing-data.html) across multiple reporting periods.
 
 ## Overview
 
-This script processes SurveyCTO server usage reports, merges data across time periods, and generates statistical summaries. It handles both aggregated (team-level) and detailed (form-level) reports, automatically extracting data from properly formatted CSV files or zip archives.
+This script processes SurveyCTO server usage reports, merges data across time periods, and generates statistical summaries. It handles both aggregated (team-level) and detailed (form-level) reports, automatically extracting data from usage reports available from the SurveyCTO server in batches.
 
 ## Features
 
 - Automatically extracts zip files containing usage reports (less than 100KB in size)
-- Validates CSV file headers and content against expected formats
 - Generates four types of summary reports:
   1. Aggregated report summary - Shows total mobile and web submissions across all periods
   2. Detailed report summary - Provides form-level statistics from all detailed reports
   3. Aggregated report by period - Shows period-by-period breakdown of submission data
   4. Team-specific reports - Creates separate reports for each team when multiple teams exist
+- Choose between a consolidated Excel report or separate CSV files
 
 ## Requirements
 
@@ -38,7 +40,7 @@ It's recommended to run this script in a virtual environment to manage dependenc
 
 2. Create a virtual environment:
    ```bash
-   python -m venv scto-venv
+   python -m venv venv-scto-usage-reports
    ```
 
 #### Activating the Virtual Environment
