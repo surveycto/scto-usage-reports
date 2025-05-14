@@ -146,7 +146,12 @@ def find_report_files(directory):
         else:
             skipped_files.append((file, "Does not match expected naming convention"))
     
+    # Sort reports by start_date
+    aggregated_reports.sort(key=lambda x: x['start_date'])
+    detailed_reports.sort(key=lambda x: x['start_date'])
+    
     return aggregated_reports, detailed_reports, skipped_files
+
 def create_aggregated_summary(aggregated_reports):
     """Create the aggregated summary report (Output 1)."""
     if not aggregated_reports:
@@ -169,7 +174,7 @@ def create_aggregated_summary(aggregated_reports):
     first_date = min(report['start_date'] for report in aggregated_reports)
     last_date = max(report['end_date'] for report in aggregated_reports)
     date_range = f"{first_date.strftime('%m/%d/%Y')} - {last_date.strftime('%m/%d/%Y')}"
-    
+        
     metadata = [
         ["Aggregated Report Summary", ""],
         ["Date range:", date_range],
@@ -253,6 +258,11 @@ def create_aggregated_by_period(aggregated_reports):
     if not aggregated_reports:
         return None
     
+    # Get overall date range correctly
+    first_date = min(report['start_date'] for report in aggregated_reports)
+    last_date = max(report['end_date'] for report in aggregated_reports)
+    date_range = f"{first_date.strftime('%m/%d/%Y')} - {last_date.strftime('%m/%d/%Y')}"
+    
     # Create a DataFrame with period dates and aggregated values
     period_data = []
     
@@ -268,15 +278,14 @@ def create_aggregated_by_period(aggregated_reports):
             'Allocated space (MB)': allocated_space,
             'Mobile submissions': mobile_submissions,
             'Web submissions': web_submissions,
-            'All submissions': mobile_submissions + web_submissions  # Added All submissions
+            'All submissions': mobile_submissions + web_submissions
         })
     
     df = pd.DataFrame(period_data)
     
     # Add metadata at the top
-    date_ranges = f"Date range: {aggregated_reports[0]['start_date'].strftime('%m/%d/%Y')} - {aggregated_reports[-1]['end_date'].strftime('%m/%d/%Y')}"
     metadata_df = pd.DataFrame({
-        'Metadata': ["Aggregated Report by Period", date_ranges, ""]
+        'Metadata': ["Aggregated Report by Period", f"Date range: {date_range}", ""]
     })
     
     return {'metadata': metadata_df, 'data': df}
@@ -285,6 +294,11 @@ def create_team_reports(aggregated_reports):
     """Create team-specific reports (Output 4)."""
     if not aggregated_reports:
         return None
+    
+    # Get overall date range correctly
+    first_date = min(report['start_date'] for report in aggregated_reports)
+    last_date = max(report['end_date'] for report in aggregated_reports)
+    date_range = f"{first_date.strftime('%m/%d/%Y')} - {last_date.strftime('%m/%d/%Y')}"
     
     # Extract all unique teams across all reports
     all_teams = set()
@@ -327,15 +341,14 @@ def create_team_reports(aggregated_reports):
                 'Allocated space (MB)': allocated_space,
                 'Mobile submissions': mobile_submissions,
                 'Web submissions': web_submissions,
-                'All submissions': mobile_submissions + web_submissions  # Added All submissions
+                'All submissions': mobile_submissions + web_submissions
             })
         
         # Format the team name correctly: "team_" + lowercase with spaces as underscores
         safe_team_name = f"team_{team.lower().replace(' ', '_')}"
         
-        date_ranges = f"Date range: {aggregated_reports[0]['start_date'].strftime('%m/%d/%Y')} - {aggregated_reports[-1]['end_date'].strftime('%m/%d/%Y')}"
         metadata_df = pd.DataFrame({
-            'Metadata': [f"Team Report: {team}", date_ranges, ""]
+            'Metadata': [f"Team Report: {team}", f"Date range: {date_range}", ""]
         })
         
         team_reports[safe_team_name] = {
