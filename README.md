@@ -10,7 +10,7 @@ This script processes SurveyCTO server usage reports, merges data across time pe
 
 ## Features
 
-- Automatically extracts zip files containing usage reports (less than 100KB in size)
+- Automatically extracts zip files with usage reports (less than 100KB in size)
 - Generates four types of summary reports:
   1. Aggregated report summary - Shows total mobile and web submissions across all periods
   2. Detailed report summary - Provides form-level statistics from all detailed reports
@@ -79,6 +79,16 @@ Output as CSV files instead of Excel:
 python scto-usage-reports.py --exportformat csv
 ```
 
+Process multiple servers in batch mode:
+```bash
+python scto-usage-reports.py /path/to/root --batch
+```
+
+Process multiple servers with consolidated output:
+```bash
+python scto-usage-reports.py /path/to/root --batch --output-dir /path/to/consolidated
+```
+
 ## Input File Requirements
 
 The script processes CSV files with the following naming pattern:
@@ -87,9 +97,9 @@ servername_aggregated_report_Month_Day_Year_to_Month_Day_Year.csv
 servername_detailed_report_Month_Day_Year_to_Month_Day_Year.csv
 ```
 
-**Example:** `roomtoread_aggregated_report_April_4_2025_to_May_1_2025.csv`
+**Example:** `servername_aggregated_report_April_4_2025_to_May_1_2025.csv`
 
-It also automatically extracts zip files with "usage_reports" in the filename.
+It also automatically extracts zip files (regardless of filename) that contain properly formatted CSV reports.
 
 ## Output
 
@@ -130,6 +140,102 @@ Multiple CSV files with the same content as the Excel sheets:
 - Proper date formatting (MM/DD/YYYY)
 - Auto-adjusted column widths (excluding title row)
 - Consistent formatting across all sheets
+
+## Batch Processing Multiple Servers
+
+The script supports batch processing of usage reports from multiple SurveyCTO servers. This feature allows you to process reports from different servers in a single run, with options for organizing outputs.
+
+### Setting Up for Batch Processing
+
+Organize your server reports in subdirectories under a root directory:
+
+```
+root_directory/
+├── server1/
+│   ├── server1_usage_reports_April_4_2025_to_May_1_2025.zip
+│   ├── server1_aggregated_report_April_4_2025_to_May_1_2025.csv
+│   └── server1_detailed_report_April_4_2025_to_May_1_2025.csv
+├── server2/
+│   ├── server2_usage_reports_April_4_2025_to_May_1_2025.zip
+│   └── (extracted CSV files)
+└── myserver/
+    ├── myserver_usage_reports_April_4_2025_to_May_1_2025.zip
+    └── (extracted CSV files)
+```
+
+**Important:** Each subdirectory name will be used as the server identifier in output files.
+
+### Batch Processing Commands
+
+#### Basic batch processing
+Process all server subdirectories, saving outputs in each subdirectory:
+```bash
+python scto-usage-reports.py /path/to/root --batch
+```
+
+#### Batch processing with consolidated output
+Process all servers but save all outputs in a single directory:
+```bash
+python scto-usage-reports.py /path/to/root --batch --output-dir /path/to/consolidated
+```
+
+#### Batch processing with CSV output
+```bash
+python scto-usage-reports.py /path/to/root --batch --exportformat csv
+```
+
+#### Batch processing with both consolidated output and CSV format
+```bash
+python scto-usage-reports.py /path/to/root --batch --output-dir /path/to/consolidated --exportformat csv
+```
+
+### Batch Processing Output
+
+When using batch processing, output files are prefixed with the server name:
+
+#### Excel Output (Default)
+- **Individual outputs:** Each subdirectory gets `servername_scto_usage_reports.xlsx`
+- **Consolidated outputs:** All files saved to specified directory as `servername_scto_usage_reports.xlsx`
+
+#### CSV Output
+- **Individual outputs:** Files like `servername_aggregated_report_summary.csv` in each subdirectory
+- **Consolidated outputs:** All server files saved to specified directory with server prefixes
+
+### Batch Processing Behavior
+
+- The script automatically detects all subdirectories in the root directory
+- Each subdirectory is processed independently as a separate server
+- Progress is displayed for each server being processed
+- Subdirectories without valid report files are skipped with appropriate messages
+- A summary shows how many servers were successfully processed
+
+### Example Batch Output Structure
+
+**With individual outputs (default):**
+```
+root_directory/
+├── server1/
+│   ├── (original files)
+│   └── server1_scto_usage_reports.xlsx
+├── server2/
+│   ├── (original files)
+│   └── server2_scto_usage_reports.xlsx
+└── myserver/
+    ├── (original files)
+    └── myserver_scto_usage_reports.xlsx
+```
+
+**With consolidated output:**
+```
+consolidated_output/
+├── server1_scto_usage_reports.xlsx
+├── server2_scto_usage_reports.xlsx
+└── myserver_scto_usage_reports.xlsx
+```
+
+### Note on Backward Compatibility
+
+All existing single-directory functionality remains unchanged. The script automatically detects whether you're processing a single directory or using batch mode based on the `--batch` flag.
 
 ## Troubleshooting
 

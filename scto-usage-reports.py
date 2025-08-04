@@ -32,6 +32,10 @@ def parse_arguments():
                         help='Directory containing the report files (default: current directory)')
     parser.add_argument('--exportformat', choices=['csv', 'xlsx'], default='xlsx',
                         help='Export format (default: xlsx)')
+    parser.add_argument('--batch', action='store_true',
+                        help='Process subdirectories as separate servers')
+    parser.add_argument('--output-dir', 
+                        help='Directory to save all outputs (default: save in each subdirectory for batch mode)')
     return parser.parse_args()
 
 def extract_report_archives(directory):
@@ -39,8 +43,8 @@ def extract_report_archives(directory):
     for file in os.listdir(directory):
         filepath = os.path.join(directory, file)
         
-        # Check if it's a zip file matching our pattern
-        if file.endswith('.zip') and "usage_reports" in file and os.path.isfile(filepath):
+        # Check if it's a zip file
+        if file.endswith('.zip') and os.path.isfile(filepath):
             # Check file size (less than 100KB = 100*1024 bytes)
             if os.path.getsize(filepath) < 100 * 1024:
                 try:
@@ -51,13 +55,11 @@ def extract_report_archives(directory):
                     print(f"Error extracting {file}: {str(e)}")
             else:
                 print(f"Skipping {file}: file size exceeds 100KB")
-        elif file.endswith('.zip'):
-            print(f"Skipping {file}: does not contain 'usage_reports' in filename")
 
 def parse_date_from_filename(filename):
     """Extract start and end dates from the filename."""
     # Extract dates from filename pattern: servername_report_type_Date1_to_Date2.csv
-    match = re.search(r'_([A-Za-z]+_\d+_\d+)_to_([A-Za-z]+_\d+_\d+)\.csv$', filename)
+    match = re.search(r'_([A-Za-z]+_\d+_\d+)_to_([A-Za-z]+_\d+_\d+)\.csv', filename)
     
     if not match:
         return None, None
@@ -102,12 +104,25 @@ def find_report_files(directory):
     detailed_reports = []
     skipped_files = []
     
-    # Find CSV files in the directory
+    # Find CSV files in the directory and subdirectories
+    csv_files = []
+    
+    # Check main directory
     for file in os.listdir(directory):
-        if not file.endswith('.csv'):
-            continue
-            
-        filepath = os.path.join(directory, file)
+        if file.endswith('.csv'):
+            csv_files.append(os.path.join(directory, file))
+    
+    # Check subdirectories (in case CSV files are in extracted folders)
+    for item in os.listdir(directory):
+        item_path = os.path.join(directory, item)
+        if os.path.isdir(item_path):
+            for file in os.listdir(item_path):
+                if file.endswith('.csv'):
+                    csv_files.append(os.path.join(item_path, file))
+    
+    # Process each CSV file found
+    for filepath in csv_files:
+        file = os.path.basename(filepath)
         
         # Check if it's an aggregated or detailed report
         if '_aggregated_report_' in file:
@@ -151,6 +166,7 @@ def find_report_files(directory):
     detailed_reports.sort(key=lambda x: x['start_date'])
     
     return aggregated_reports, detailed_reports, skipped_files
+
 
 def create_aggregated_summary(aggregated_reports):
     """Create the aggregated summary report (Output 1)."""
@@ -359,44 +375,49 @@ def create_team_reports(aggregated_reports):
     return team_reports
 
 
-def export_to_csv(reports, directory):
+def export_to_csv(reports, directory, server_name=None):
     """Export all reports to CSV files."""
+    # Create filename prefix if server name is provided
+    prefix = f"{server_name}_" if server_name else ""
+    
     # Export aggregated summary
     if reports['aggregated_summary']:
-        # Combine metadata and data
-        with open(os.path.join(directory, 'aggregated_report_summary.csv'), 'w', newline='') as f:
+        filename = f"{prefix}aggregated_report_summary.csv"
+        with open(os.path.join(directory, filename), 'w', newline='') as f:
             reports['aggregated_summary']['metadata'].to_csv(f, index=False, header=False)
             reports['aggregated_summary']['data'].to_csv(f, index=False, mode='a')
     
     # Export detailed summary
     if reports['detailed_summary']:
-        # Combine metadata and data
-        with open(os.path.join(directory, 'detailed_report_summary.csv'), 'w', newline='') as f:
+        filename = f"{prefix}detailed_report_summary.csv"
+        with open(os.path.join(directory, filename), 'w', newline='') as f:
             reports['detailed_summary']['metadata'].to_csv(f, index=False, header=False)
             reports['detailed_summary']['data'].to_csv(f, index=False, mode='a')
     
     # Export aggregated by period
     if reports['aggregated_by_period'] is not None:
-        with open(os.path.join(directory, 'aggregated_report_by_period.csv'), 'w', newline='') as f:
+        filename = f"{prefix}aggregated_report_by_period.csv"
+        with open(os.path.join(directory, filename), 'w', newline='') as f:
             reports['aggregated_by_period']['metadata'].to_csv(f, index=False, header=False)
             reports['aggregated_by_period']['data'].to_csv(f, index=False, mode='a')
     
     # Export team reports
     if reports['team_reports']:
         for team_name, report in reports['team_reports'].items():
-            # Replace any characters that would be invalid in filenames
             safe_team_name = re.sub(r'[^\w\-_]', '_', team_name)
-            with open(os.path.join(directory, f"{safe_team_name}.csv"), 'w', newline='') as f:
+            filename = f"{prefix}{safe_team_name}.csv"
+            with open(os.path.join(directory, filename), 'w', newline='') as f:
                 report['metadata'].to_csv(f, index=False, header=False)
                 report['data'].to_csv(f, index=False, mode='a')
 
-def export_to_xlsx(reports, directory):
+def export_to_xlsx(reports, directory, server_name=None):
     """Export all reports to a single Excel workbook."""
     from openpyxl.utils import get_column_letter
     from openpyxl.styles import Font, Alignment, PatternFill
 
     # Create Excel writer
-    excel_path = os.path.join(directory, 'scto_usage_reports.xlsx')
+    filename = f"{server_name}_scto_usage_reports.xlsx" if server_name else "scto_usage_reports.xlsx"
+    excel_path = os.path.join(directory, filename)
     
     with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
         # 1. Export aggregated summary
@@ -511,27 +532,28 @@ def export_to_xlsx(reports, directory):
                 adjusted_width = (max_length + 2)
                 worksheet.column_dimensions[column_letter].width = adjusted_width
 
-
-def main():
-    """Main function to run the script."""
-    args = parse_arguments()
-    
+def process_single_directory(directory, export_format, output_dir=None, server_name=None):
+    """Process reports in a single directory."""
     # Extract any zip files with usage reports
-    extract_report_archives(args.directory)
+    extract_report_archives(directory)
     
     # Find and categorize report files
-    aggregated_reports, detailed_reports, skipped_files = find_report_files(args.directory)
+    aggregated_reports, detailed_reports, skipped_files = find_report_files(directory)
     
     # Print skipped files and reasons
     if skipped_files:
-        print("\nSkipped files:")
+        print(f"\nSkipped files in {server_name or directory}:")
         for file, reason in skipped_files:
             print(f"  {file}: {reason}")
     
     # Check if any valid reports were found
     if not aggregated_reports and not detailed_reports:
-        print("\nNo valid report files found. Exiting.")
-        sys.exit(1)
+        if server_name:
+            print(f"\nNo valid report files found for {server_name}. Skipping.")
+        else:
+            print("\nNo valid report files found. Exiting.")
+            sys.exit(1)
+        return False
     
     # Generate reports
     reports = {
@@ -541,13 +563,82 @@ def main():
         'team_reports': create_team_reports(aggregated_reports)
     }
     
-    # Export reports in the specified format
-    if args.exportformat == 'csv':
-        export_to_csv(reports, args.directory)
-        print(f"\nExported CSV files to {args.directory}")
+    # Determine output directory
+    if output_dir:
+        final_output_dir = output_dir
     else:
-        export_to_xlsx(reports, args.directory)
-        print(f"\nExported Excel file to {args.directory}/scto_usage_reports.xlsx")
+        final_output_dir = directory
+    
+    # Export reports in the specified format
+    if export_format == 'csv':
+        export_to_csv(reports, final_output_dir, server_name)
+        if server_name:
+            print(f"Exported CSV files for {server_name} to {final_output_dir}")
+        else:
+            print(f"Exported CSV files to {final_output_dir}")
+    else:
+        export_to_xlsx(reports, final_output_dir, server_name)
+        excel_filename = f"{server_name}_scto_usage_reports.xlsx" if server_name else "scto_usage_reports.xlsx"
+        if server_name:
+            print(f"Exported Excel file for {server_name} to {final_output_dir}/{excel_filename}")
+        else:
+            print(f"Exported Excel file to {final_output_dir}/scto_usage_reports.xlsx")
+    
+    return True
+
+def process_batch_directories(root_directory, export_format, output_dir=None):
+    """Process multiple server directories in batch mode."""
+    if not os.path.isdir(root_directory):
+        print(f"Error: {root_directory} is not a valid directory")
+        sys.exit(1)
+    
+    # Create output directory if specified and doesn't exist
+    if output_dir and not os.path.exists(output_dir):
+        os.makedirs(output_dir)
+        print(f"Created output directory: {output_dir}")
+    
+    # Find all subdirectories (excluding output directory)
+    subdirectories = [d for d in os.listdir(root_directory) 
+                    if os.path.isdir(os.path.join(root_directory, d)) 
+                    and (not output_dir or d != os.path.basename(output_dir))]
+
+    if not subdirectories:
+        print(f"No subdirectories found in {root_directory}")
+        sys.exit(1)
+    
+    print(f"Found {len(subdirectories)} server directories to process:")
+    for subdir in sorted(subdirectories):
+        print(f"  - {subdir}")
+    print()
+    
+    processed_count = 0
+    
+    # Process each subdirectory
+    for subdir in sorted(subdirectories):
+        subdir_path = os.path.join(root_directory, subdir)
+        print(f"Processing server: {subdir}")
+        
+        success = process_single_directory(subdir_path, export_format, output_dir, subdir)
+        if success:
+            processed_count += 1
+        print()  # Add blank line between servers
+    
+    print(f"Batch processing complete. Successfully processed {processed_count} out of {len(subdirectories)} servers.")
+    if output_dir:
+        print(f"All outputs saved to: {output_dir}")
+
+def main():
+    """Main function to run the script."""
+    args = parse_arguments()
+    
+    if args.batch:
+        # Batch mode: process subdirectories
+        process_batch_directories(args.directory, args.exportformat, args.output_dir)
+    else:
+        # Single directory mode (original behavior)
+        if args.output_dir:
+            print("Note: --output-dir is only used in batch mode. Ignoring.")
+        process_single_directory(args.directory, args.exportformat)
 
 if __name__ == "__main__":
     main()
