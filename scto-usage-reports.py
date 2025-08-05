@@ -13,6 +13,8 @@ import argparse
 import pandas as pd
 import datetime as dt
 from pathlib import Path
+import numpy as np
+
 
 # Define expected headers for each report type
 AGGREGATED_HEADERS = [
@@ -532,7 +534,7 @@ def export_to_xlsx(reports, directory, server_name=None):
                 adjusted_width = (max_length + 2)
                 worksheet.column_dimensions[column_letter].width = adjusted_width
 
-def process_single_directory(directory, export_format, output_dir=None, server_name=None):
+def process_single_directory(directory, export_format, output_dir=None, server_name=None, return_data=False):
     """Process reports in a single directory."""
     # Extract any zip files with usage reports
     extract_report_archives(directory)
@@ -553,7 +555,7 @@ def process_single_directory(directory, export_format, output_dir=None, server_n
         else:
             print("\nNo valid report files found. Exiting.")
             sys.exit(1)
-        return False
+        return False if not return_data else (False, None)
     
     # Generate reports
     reports = {
@@ -584,7 +586,12 @@ def process_single_directory(directory, export_format, output_dir=None, server_n
         else:
             print(f"Exported Excel file to {final_output_dir}/scto_usage_reports.xlsx")
     
-    return True
+    # Return data if requested (for batch processing)
+    if return_data:
+        return True, aggregated_reports
+    else:
+        return True
+
 
 def process_batch_directories(root_directory, export_format, output_dir=None):
     """Process multiple server directories in batch mode."""
@@ -612,20 +619,257 @@ def process_batch_directories(root_directory, export_format, output_dir=None):
     print()
     
     processed_count = 0
-    
+    all_server_data = []
+
     # Process each subdirectory
     for subdir in sorted(subdirectories):
         subdir_path = os.path.join(root_directory, subdir)
         print(f"Processing server: {subdir}")
         
-        success = process_single_directory(subdir_path, export_format, output_dir, subdir)
+        success, server_reports = process_single_directory(subdir_path, export_format, output_dir, subdir, return_data=True)
         if success:
             processed_count += 1
+            all_server_data.append({
+                'server_name': subdir,
+                'reports': server_reports
+            })
         print()  # Add blank line between servers
-    
+
     print(f"Batch processing complete. Successfully processed {processed_count} out of {len(subdirectories)} servers.")
+
+    # Create cross-server aggregate report
+    if processed_count > 1 and all_server_data:
+        final_output_dir = output_dir if output_dir else root_directory
+        create_cross_server_aggregate_report(all_server_data, final_output_dir)
+        print(f"Created cross-server aggregate report: {final_output_dir}/all_server_aggregate_report.xlsx")
+
     if output_dir:
         print(f"All outputs saved to: {output_dir}")
+
+def create_cross_server_aggregate_report(all_server_data, output_dir):
+    """Create aggregate statistics across all servers."""
+    # Create cross-server summary
+    cross_server_summary = create_cross_server_summary(all_server_data)
+    
+    # Create most recent by server report
+    most_recent_by_server = create_most_recent_by_server(all_server_data)
+    
+    # Export to Excel
+    export_cross_server_xlsx(cross_server_summary, most_recent_by_server, output_dir)
+
+
+def create_cross_server_summary(all_server_data):
+    """Create summary statistics across all servers."""
+    # Collect summary data from all servers
+    server_totals = []
+    server_averages = []
+    
+    for server_data in all_server_data:
+        server_name = server_data['server_name']
+        aggregated_reports = server_data['reports']
+        
+        if aggregated_reports:
+            # Calculate totals for this server (current method)
+            total_mobile = sum(report['data']['Mobile submissions'].sum() for report in aggregated_reports)
+            total_web = sum(report['data']['Web submissions'].sum() for report in aggregated_reports)
+            total_all = total_mobile + total_web
+            
+            server_totals.append({
+                'server': server_name,
+                'mobile': total_mobile,
+                'web': total_web,
+                'all': total_all
+            })
+            
+            # Calculate averages per period for this server (new method)
+            period_mobiles = [report['data']['Mobile submissions'].sum() for report in aggregated_reports]
+            period_webs = [report['data']['Web submissions'].sum() for report in aggregated_reports]
+            period_alls = [mobile + web for mobile, web in zip(period_mobiles, period_webs)]
+            
+            avg_mobile_per_period = np.mean(period_mobiles)
+            avg_web_per_period = np.mean(period_webs)
+            avg_all_per_period = np.mean(period_alls)
+            
+            server_averages.append({
+                'server': server_name,
+                'mobile': avg_mobile_per_period,
+                'web': avg_web_per_period,
+                'all': avg_all_per_period
+            })
+    
+    # Calculate statistics across servers for totals
+    totals_stats = []
+    if server_totals:
+        df_totals = pd.DataFrame(server_totals)
+        for metric in ['mobile', 'web', 'all']:
+            values = df_totals[metric].values
+            totals_stats.append({
+                'Metric': metric.replace('mobile', 'Mobile Submissions').replace('web', 'Web Submissions').replace('all', 'All Submissions'),
+                'Average': np.mean(values),
+                'Maximum': np.max(values),
+                'Minimum': np.min(values),
+                'Standard Deviation': np.std(values, ddof=1) if len(values) > 1 else 0
+            })
+    
+    # Calculate statistics across servers for averages per period
+    averages_stats = []
+    if server_averages:
+        df_averages = pd.DataFrame(server_averages)
+        for metric in ['mobile', 'web', 'all']:
+            values = df_averages[metric].values
+            averages_stats.append({
+                'Metric': metric.replace('mobile', 'Mobile Submissions').replace('web', 'Web Submissions').replace('all', 'All Submissions'),
+                'Average': np.mean(values),
+                'Maximum': np.max(values),
+                'Minimum': np.min(values),
+                'Standard Deviation': np.std(values, ddof=1) if len(values) > 1 else 0
+            })
+    
+    # Get overall date range
+    all_dates = []
+    for server_data in all_server_data:
+        for report in server_data['reports']:
+            all_dates.extend([report['start_date'], report['end_date']])
+    
+    if all_dates:
+        first_date = min(all_dates)
+        last_date = max(all_dates)
+        date_range = f"{first_date.strftime('%m/%d/%Y')} - {last_date.strftime('%m/%d/%Y')}"
+    else:
+        date_range = "N/A"
+    
+    return {
+        'date_range': date_range,
+        'totals_data': pd.DataFrame(totals_stats) if totals_stats else None,
+        'averages_data': pd.DataFrame(averages_stats) if averages_stats else None
+    }
+
+
+def create_most_recent_by_server(all_server_data):
+    """Create most recent data by server report."""
+    # Collect most recent data from each server
+    server_recent_data = []
+    
+    for server_data in all_server_data:
+        server_name = server_data['server_name']
+        aggregated_reports = server_data['reports']
+        
+        if aggregated_reports:
+            # Get the most recent report for this server
+            most_recent_report = max(aggregated_reports, key=lambda x: x['end_date'])
+            
+            # Calculate totals for the most recent period
+            allocated_space = most_recent_report['data']['Allocated space (MB)'].sum()
+            mobile_submissions = most_recent_report['data']['Mobile submissions'].sum()
+            web_submissions = most_recent_report['data']['Web submissions'].sum()
+            all_submissions = mobile_submissions + web_submissions
+            
+            # Format the period string
+            period_str = f"{most_recent_report['start_date'].strftime('%m/%d/%Y')} - {most_recent_report['end_date'].strftime('%m/%d/%Y')}"
+            
+            server_recent_data.append({
+                'Server name': server_name,
+                'Period': period_str,
+                'Allocated space (MB)': allocated_space,
+                'Mobile submissions': mobile_submissions,
+                'Web submissions': web_submissions,
+                'All submissions': all_submissions
+            })
+    
+    if not server_recent_data:
+        return None
+    
+    return pd.DataFrame(server_recent_data)
+
+
+def export_cross_server_xlsx(cross_server_summary, most_recent_by_server, output_dir):
+    """Export cross-server aggregate report to Excel."""
+    from openpyxl.utils import get_column_letter
+    from openpyxl.styles import Font
+    
+    excel_path = os.path.join(output_dir, 'all_server_aggregate_report.xlsx')
+    
+    with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
+        # Sheet 1: Cross-server summary (updated to handle two tables)
+        if cross_server_summary:
+            current_row = 0
+            sheet_name = 'aggregated_report_summary'
+            
+            # Title and metadata
+            pd.DataFrame([["Aggregated Report Summary (statistics from all servers)"]]).to_excel(
+                writer, sheet_name=sheet_name, 
+                index=False, header=False, startrow=current_row
+            )
+            current_row += 1
+            
+            pd.DataFrame([["Date range:", cross_server_summary['date_range']]]).to_excel(
+                writer, sheet_name=sheet_name,
+                startrow=current_row, index=False, header=False
+            )
+            current_row += 3
+            
+            # Table 1: Total Submissions Across All Periods
+            if cross_server_summary['totals_data'] is not None:
+                pd.DataFrame([["Total Submissions Across All Periods"]]).to_excel(
+                    writer, sheet_name=sheet_name,
+                    startrow=current_row, index=False, header=False
+                )
+                current_row += 1
+                
+                cross_server_summary['totals_data'].to_excel(
+                    writer, sheet_name=sheet_name,
+                    startrow=current_row, index=False
+                )
+                current_row += len(cross_server_summary['totals_data']) + 3  # Data rows + header + spacing
+            
+            # Table 2: Average Submissions Per Period
+            if cross_server_summary['averages_data'] is not None:
+                pd.DataFrame([["Average Submissions Per Period"]]).to_excel(
+                    writer, sheet_name=sheet_name,
+                    startrow=current_row, index=False, header=False
+                )
+                current_row += 1
+                
+                cross_server_summary['averages_data'].to_excel(
+                    writer, sheet_name=sheet_name,
+                    startrow=current_row, index=False
+                )
+        
+        # Sheet 2: Most recent by server (unchanged)
+        if most_recent_by_server is not None:
+            pd.DataFrame([["Most Recent Data By Server"]]).to_excel(
+                writer, sheet_name='most_recent_by_server', 
+                index=False, header=False
+            )
+            most_recent_by_server.to_excel(
+                writer, sheet_name='most_recent_by_server',
+                startrow=1, index=False
+            )
+        
+        # Apply formatting
+        for sheet_name in writer.sheets:
+            worksheet = writer.sheets[sheet_name]
+            # Bold the titles (row 1 and any rows with table headers)
+            for row in worksheet.iter_rows():
+                for cell in row:
+                    if (cell.row == 1 or 
+                        (cell.value and isinstance(cell.value, str) and 
+                         any(title in str(cell.value) for title in ['Total Submissions Across All Periods', 'Average Submissions Per Period']))):
+                        cell.font = Font(bold=True)
+            
+            # Auto-adjust column widths
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = get_column_letter(column[0].column)
+                for cell in column:
+                    try:
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except:
+                        pass
+                adjusted_width = min(max_length + 2, 50)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+
 
 def main():
     """Main function to run the script."""
