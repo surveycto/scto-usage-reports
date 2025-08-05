@@ -10,7 +10,7 @@ This script processes SurveyCTO server usage reports, merges data across time pe
 
 ## Features
 
-- Automatically extracts zip files containing usage reports (less than 100KB in size)
+- Automatically extracts zip files with usage reports (less than 100KB in size)
 - Generates four types of summary reports:
   1. Aggregated report summary - Shows total mobile and web submissions across all periods
   2. Detailed report summary - Provides form-level statistics from all detailed reports
@@ -79,6 +79,16 @@ Output as CSV files instead of Excel:
 python scto-usage-reports.py --exportformat csv
 ```
 
+Process multiple servers in batch mode:
+```bash
+python scto-usage-reports.py /path/to/root --batch
+```
+
+Process multiple servers with consolidated output:
+```bash
+python scto-usage-reports.py /path/to/root --batch --output-dir /path/to/consolidated
+```
+
 ## Input File Requirements
 
 The script processes CSV files with the following naming pattern:
@@ -87,9 +97,9 @@ servername_aggregated_report_Month_Day_Year_to_Month_Day_Year.csv
 servername_detailed_report_Month_Day_Year_to_Month_Day_Year.csv
 ```
 
-**Example:** `roomtoread_aggregated_report_April_4_2025_to_May_1_2025.csv`
+**Example:** `servername_aggregated_report_April_4_2025_to_May_1_2025.csv`
 
-It also automatically extracts zip files with "usage_reports" in the filename.
+It also automatically extracts zip files (regardless of filename) that contain properly formatted CSV reports.
 
 ## Output
 
@@ -130,6 +140,173 @@ Multiple CSV files with the same content as the Excel sheets:
 - Proper date formatting (MM/DD/YYYY)
 - Auto-adjusted column widths (excluding title row)
 - Consistent formatting across all sheets
+
+## Batch Processing Multiple Servers
+
+The script supports batch processing of usage reports from multiple SurveyCTO servers. This feature allows you to process reports from different servers in a single run, with options for organizing outputs.
+
+### Setting Up for Batch Processing
+
+Organize your server reports in subdirectories under a root directory:
+
+```
+root_directory/
+├── server1/
+│   ├── server1_usage_reports_April_4_2025_to_May_1_2025.zip
+│   ├── server1_aggregated_report_April_4_2025_to_May_1_2025.csv
+│   └── server1_detailed_report_April_4_2025_to_May_1_2025.csv
+├── server2/
+│   ├── server2_usage_reports_April_4_2025_to_May_1_2025.zip
+│   └── (extracted CSV files)
+└── myserver/
+    ├── myserver_usage_reports_April_4_2025_to_May_1_2025.zip
+    └── (extracted CSV files)
+```
+
+**Important:** Each subdirectory name will be used as the server identifier in output files.
+
+### Batch Processing Commands
+
+#### Basic batch processing
+Process all server subdirectories, saving outputs in each subdirectory:
+```bash
+python scto-usage-reports.py /path/to/root --batch
+```
+
+#### Batch processing with consolidated output
+Process all servers but save all outputs in a single directory:
+```bash
+python scto-usage-reports.py /path/to/root --batch --output-dir /path/to/consolidated
+```
+
+#### Batch processing with CSV output
+```bash
+python scto-usage-reports.py /path/to/root --batch --exportformat csv
+```
+
+#### Batch processing with both consolidated output and CSV format
+```bash
+python scto-usage-reports.py /path/to/root --batch --output-dir /path/to/consolidated --exportformat csv
+```
+
+### Batch Processing Output
+
+When using batch processing, output files are prefixed with the server name:
+
+#### Excel Output (Default)
+- **Individual outputs:** Each subdirectory gets `servername_scto_usage_reports.xlsx`
+- **Consolidated outputs:** All files saved to specified directory as `servername_scto_usage_reports.xlsx`
+
+#### CSV Output
+- **Individual outputs:** Files like `servername_aggregated_report_summary.csv` in each subdirectory
+- **Consolidated outputs:** All server files saved to specified directory with server prefixes
+
+### Batch Processing Behavior
+
+- The script automatically detects all subdirectories in the root directory
+- Each subdirectory is processed independently as a separate server
+- Progress is displayed for each server being processed
+- Subdirectories without valid report files are skipped with appropriate messages
+- A summary shows how many servers were successfully processed
+
+### Example Batch Output Structure
+
+**With individual outputs (default):**
+```
+root_directory/
+├── server1/
+│   ├── (original files)
+│   └── server1_scto_usage_reports.xlsx
+├── server2/
+│   ├── (original files)
+│   └── server2_scto_usage_reports.xlsx
+└── myserver/
+    ├── (original files)
+    └── myserver_scto_usage_reports.xlsx
+```
+
+**With consolidated output:**
+```
+consolidated_output/
+├── server1_scto_usage_reports.xlsx
+├── server2_scto_usage_reports.xlsx
+└── myserver_scto_usage_reports.xlsx
+```
+
+### Note on Backward Compatibility
+
+All existing single-directory functionality remains unchanged. The script automatically detects whether you're processing a single directory or using batch mode based on the `--batch` flag.
+
+## Cross-Server Aggregate Reporting
+
+When processing multiple servers in batch mode, the script automatically generates an additional **cross-server aggregate report** that provides statistical comparisons across all processed servers.
+
+### When Cross-Server Reports Are Generated
+
+The cross-server aggregate report is automatically created when:
+- Using `--batch` mode
+- Successfully processing **2 or more servers**
+- At least one server contains valid usage report data
+
+### Cross-Server Report Contents
+
+The aggregate report (`all_server_aggregate_report.xlsx`) contains two sheets:
+
+#### 1. Aggregated Report Summary (statistics from all servers)
+
+This sheet provides statistical comparisons across all servers and contains **two separate tables**:
+
+**Table 1: Total Submissions Across All Periods**
+- Shows total submission activity for each server (sum of all reporting periods)
+- Useful for understanding overall server usage and scale differences
+- Displays average, maximum, minimum, and standard deviation across all servers
+
+**Table 2: Average Submissions Per Period**
+- Shows typical submission activity per reporting period for each server
+- Useful for understanding normal operational levels and comparing server activity rates
+- Displays average, maximum, minimum, and standard deviation of per-period averages across all servers
+
+Both tables include metrics for:
+- Mobile Submissions
+- Web Submissions  
+- All Submissions (Mobile + Web)
+
+#### 2. Most Recent Data By Server
+
+This sheet provides a comparative view of each server's most recent reporting period:
+
+| Column | Description |
+|--------|-------------|
+| Server name | Server identifier from directory name |
+| Period | Date range of most recent report (MM/DD/YYYY - MM/DD/YYYY format) |
+| Allocated space (MB) | Storage allocation for most recent period |
+| Mobile submissions | Mobile submissions in most recent period |
+| Web submissions | Web submissions in most recent period |
+| All submissions | Total submissions in most recent period |
+
+### Understanding the Statistics
+
+**Why use two tables in the summary?**
+- **Total submissions** help identify which servers handle the most overall activity
+- **Average per period** help identify which servers are most active in typical operations
+
+**Example interpretation:**
+- If "Average Submissions Per Period" shows ~10,000 but "Total Submissions" shows ~30,000, this suggests servers typically have 3 reporting periods
+- If one server shows much higher per-period averages, it may be handling more active data collection
+
+### Cross-Server Report Location
+
+The aggregate report is saved as `all_server_aggregate_report.xlsx` in:
+- The `--output-dir` directory (if specified)
+- The root directory containing all server subdirectories (if no output directory specified)
+
+### Example Output Message
+
+```
+Batch processing complete. Successfully processed 15 out of 16 servers.
+Created cross-server aggregate report: /path/to/output/all_server_aggregate_report.xlsx
+All outputs saved to: /path/to/output
+```
 
 ## Troubleshooting
 
