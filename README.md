@@ -237,6 +237,77 @@ consolidated_output/
 
 All existing single-directory functionality remains unchanged. The script automatically detects whether you're processing a single directory or using batch mode based on the `--batch` flag.
 
+## Cross-Server Aggregate Reporting
+
+When processing multiple servers in batch mode, the script automatically generates an additional **cross-server aggregate report** that provides statistical comparisons across all processed servers.
+
+### When Cross-Server Reports Are Generated
+
+The cross-server aggregate report is automatically created when:
+- Using `--batch` mode
+- Successfully processing **2 or more servers**
+- At least one server contains valid usage report data
+
+### Cross-Server Report Contents
+
+The aggregate report (`all_server_aggregate_report.xlsx`) contains two sheets:
+
+#### 1. Aggregated Report Summary (statistics from all servers)
+
+This sheet provides statistical comparisons across all servers and contains **two separate tables**:
+
+**Table 1: Total Submissions Across All Periods**
+- Shows total submission activity for each server (sum of all reporting periods)
+- Useful for understanding overall server usage and scale differences
+- Displays average, maximum, minimum, and standard deviation across all servers
+
+**Table 2: Average Submissions Per Period**
+- Shows typical submission activity per reporting period for each server
+- Useful for understanding normal operational levels and comparing server activity rates
+- Displays average, maximum, minimum, and standard deviation of per-period averages across all servers
+
+Both tables include metrics for:
+- Mobile Submissions
+- Web Submissions  
+- All Submissions (Mobile + Web)
+
+#### 2. Most Recent Data By Server
+
+This sheet provides a comparative view of each server's most recent reporting period:
+
+| Column | Description |
+|--------|-------------|
+| Server name | Server identifier from directory name |
+| Period | Date range of most recent report (MM/DD/YYYY - MM/DD/YYYY format) |
+| Allocated space (MB) | Storage allocation for most recent period |
+| Mobile submissions | Mobile submissions in most recent period |
+| Web submissions | Web submissions in most recent period |
+| All submissions | Total submissions in most recent period |
+
+### Understanding the Statistics
+
+**Why use two tables in the summary?**
+- **Total submissions** help identify which servers handle the most overall activity
+- **Average per period** help identify which servers are most active in typical operations
+
+**Example interpretation:**
+- If "Average Submissions Per Period" shows ~10,000 but "Total Submissions" shows ~30,000, this suggests servers typically have 3 reporting periods
+- If one server shows much higher per-period averages, it may be handling more active data collection
+
+### Cross-Server Report Location
+
+The aggregate report is saved as `all_server_aggregate_report.xlsx` in:
+- The `--output-dir` directory (if specified)
+- The root directory containing all server subdirectories (if no output directory specified)
+
+### Example Output Message
+
+```
+Batch processing complete. Successfully processed 15 out of 16 servers.
+Created cross-server aggregate report: /path/to/output/all_server_aggregate_report.xlsx
+All outputs saved to: /path/to/output
+```
+
 ## Troubleshooting
 
 If you encounter any issues:
