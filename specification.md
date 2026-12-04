@@ -36,11 +36,11 @@ Detailed reports look very similar, except that they have form IDs as the focus 
 
 Here's an example report file name;
 
- roomtoread\_aggregated\_report\_April\_4\_2025\_to\_May\_1\_2025.csv
+ servername\_aggregated\_report\_April\_4\_2025\_to\_May\_1\_2025.csv
 
 It will be important to understand the format.
 
-* "roomtoread" \= the server name.  
+* "servername" \= the server name.  
 * "aggegated\_report" \= as opposed to "detailed\_report".  
 * "April\_4\_2025" and "May\_1\_2025" \= the range of dates for the usage period reported on.
 
